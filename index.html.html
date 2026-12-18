@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>暗黑微水泥藍光工業風酒吧 · 360° 全景虛擬導覽</title>
+  <style>
+    :root {
+      --bg-obsidian: #121417;
+      --bg-cement: #24272B;
+      --bg-slate: #3A3F45;
+      --blue-led: #2C6FE8;
+      --blue-bright: #60A5FA;
+      --amber: #D8A35E;
+      --text-main: #E8ECF2;
+      --text-muted: #9BA5B4;
+      --panel-bg: rgba(18, 20, 23, 0.80);
+      --panel-border: rgba(232, 236, 242, 0.14);
+      --emerald: #10B981;
+      --danger: #EF4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      color: var(--text-main);
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* 獨立分享模式隱藏編輯控制項 */
+    body.standalone-mode .edit-only {
+      display: none !important;
+    }
+
+    /* 主畫布（WebGL 1）與 Canvas 2D 備援畫布 */
+    #gl-canvas,
+    #fallback-2d-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      z-index: 1;
+    }
+    #gl-canvas:active,
+    #fallback-2d-canvas:active {
+      cursor: grabbing;
+    }
+    #fallback-2d-canvas {
+      display: none;
+    }
+
+    /* 場景轉場帷幕 */
+    #transition-curtain {
+      position: fixed;
+      inset: 0;
+      background: #121417;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 2;
+      transition: opacity 0.18s ease;
+    }
+
+    /* 3D 投影熱點容器 */
+    #hotspot-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      overflow: hidden;
+      transition: opacity 0.2s ease;
+    }
+    body.hotspots-hidden #hotspot-layer {
+      opacity: 0;
+    }
+    body.hotspots-hidden .hotspot-btn {
+      pointer-events: none;
+    }
+
+    .hotspot-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px 7px 9px;
+      border-radius: 999px;
+      background: rgba(18, 20, 23, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(96, 165, 250, 0.58);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48), 0 0 14px rgba(44, 111, 232, 0.36);
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .hotspot-btn:hover {
+      background: rgba(36, 39, 43, 0.94);
+      border-color: var(--amber);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58), 0 0 18px rgba(216, 163, 94, 0.45);
+      transform: translate(-50%, -50%) scale(1.06);
+    }
+    .hotspot-dot {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--blue-bright);
+      flex-shrink: 0;
+    }
+    .hotspot-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid rgba(96, 165, 250, 0.78);
+      animation: hotspotPulse 1.9s ease-out infinite;
+    }
+    @keyframes hotspotPulse {
+      0% { transform: scale(0.75); opacity: 0.95; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    /* 主介面層 */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* 頂部列 */
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+
+    .scene-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 10px 15px;
+      max-width: min(460px, 100%);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+    }
+    .scene-card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .scene-badge {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(44, 111, 232, 0.22);
+      border: 1px solid rgba(96, 165, 250, 0.48);
+      color: var(--blue-bright);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .scene-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .status-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(58, 63, 69, 0.55);
+      border: 1px solid rgba(232, 236, 242, 0.16);
+      color: var(--text-muted);
+    }
+    .status-pill.live {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6EE7B7;
+    }
+    .status-pill.amber {
+      background: rgba(216, 163, 94, 0.18);
+      border-color: rgba(216, 163, 94, 0.5);
+      color: #F3CFA0;
+    }
+    .scene-desc {
+      margin-top: 5px;
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    /* 右上工具列 */
+    .toolbar-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+    }
+
+    .tool-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(58, 63, 69, 0.45);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .tool-btn:hover {
+      background: rgba(75, 82, 91, 0.72);
+      border-color: rgba(232, 236, 242, 0.24);
+    }
+    .tool-btn.active {
+      background: rgba(44, 111, 232, 0.30);
+      border-color: rgba(96, 165, 250, 0.65);
+      color: #EFF6FF;
+    }
+    .tool-btn.primary {
+      background: linear-gradient(135deg, #2563EB, #2C6FE8);
+      border-color: rgba(147, 197, 253, 0.45);
+      color: #FFFFFF;
+    }
+    .tool-btn.primary:hover {
+      background: linear-gradient(135deg, #1D4ED8, #2563EB);
+    }
+    .tool-btn.share {
+      background: linear-gradient(135deg, rgba(216, 163, 94, 0.90), rgba(196, 136, 62, 0.92));
+      border-color: rgba(243, 207, 160, 0.5);
+      color: #121417;
+      font-weight: 700;
+    }
+    .tool-btn.share:hover {
+      filter: brightness(1.06);
+    }
+
+    /* 不擋視線的提示橫幅 */
+    #hint-banner {
+      position: fixed;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(680px, calc(100vw - 28px));
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: rgba(18, 20, 23, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(216, 163, 94, 0.48);
+      color: #F3CFA0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 20;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+    #hint-banner.show {
+      display: flex;
+    }
+    #hint-banner-close {
+      background: rgba(232, 236, 242, 0.12);
+      border: none;
+      color: var(--text-main);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 互動 SVG 平面小地圖 */
+    #minimap-panel {
+      position: absolute;
+      right: 14px;
+      bottom: 78px;
+      width: 248px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 10px;
+      pointer-events: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    #minimap-panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.96);
+    }
+    .minimap-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .minimap-head strong {
+      color: var(--text-main);
+      font-size: 12px;
+    }
+    #minimap-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      background: #16191D;
+      border: 1px solid rgba(232, 236, 242, 0.10);
+    }
+    .map-node {
+      cursor: pointer;
+    }
+    .map-node circle.node-bg {
+      fill: #2A2F36;
+      stroke: #6C7684;
+      stroke-width: 1.4;
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+    .map-node:hover circle.node-bg {
+      fill: #3A424D;
+      stroke: var(--amber);
+    }
+    .map-node.active circle.node-bg {
+      fill: var(--blue-led);
+      stroke: #BFDBFE;
+      stroke-width: 2;
+    }
+
+    /* 底部場景切換列 */
+    .bottom-dock {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #scene-dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    #scene-dock::-webkit-scrollbar {
+      display: none;
+    }
+    .dock-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(58, 63, 69, 0.36);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .dock-btn:hover {
+      background: rgba(75, 82, 91, 0.62);
+      color: var(--text-main);
+    }
+    .dock-btn.active {
+      background: rgba(44, 111, 232, 0.28);
+      border-color: rgba(96, 165, 250, 0.72);
+      color: #FFFFFF;
+      box-shadow: 0 0 14px rgba(44, 111, 232, 0.28);
+    }
+    .dock-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #5B6470;
+    }
+    .dock-btn.loaded .dock-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 6px var(--emerald);
+    }
+    .dock-btn.active .dock-dot {
+      background: var(--blue-bright);
+    }
+
+    /* 校正模式十字準心與浮動座標板 */
+    #calib-crosshair {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+      display: none;
+    }
+    body.calib-mode #calib-crosshair {
+      display: block;
+    }
+    #calib-crosshair::before,
+    #calib-crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(216, 163, 94, 0.85);
+    }
+    #calib-crosshair::before {
+      left: 50%;
+      top: calc(50% - 16px);
+      width: 2px;
+      height: 32px;
+      transform: translateX(-50%);
+    }
+    #calib-crosshair::after {
+      top: 50%;
+      left: calc(50% - 16px);
+      height: 2px;
+      width: 32px;
+      transform: translateY(-50%);
+    }
+    #calib-hud {
+      position: fixed;
+      top: 90px;
+      left: 14px;
+      background: rgba(18, 20, 23, 0.90);
+      border: 1px solid rgba(216, 163, 94, 0.55);
+      color: #F3CFA0;
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      z-index: 14;
+      display: none;
+      line-height: 1.55;
+      pointer-events: none;
+    }
+    body.calib-mode #calib-hud {
+      display: block;
+    }
+
+    /* 全視窗拖放覆蓋層 */
+    #drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 20, 23, 0.86);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 3px dashed var(--blue-bright);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 45;
+      text-align: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    #drop-overlay.show {
+      display: flex;
+    }
+    #drop-overlay h2 {
+      font-size: 22px;
+      color: var(--blue-bright);
+    }
+    #drop-overlay p {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* 彈窗共用樣式 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 12, 15, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 55;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: min(560px, 100%);
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #1A1D21;
+      border: 1px solid rgba(232, 236, 242, 0.16);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .modal-card h3 {
+      font-size: 18px;
+      margin-bottom: 10px;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .modal-card h3 span.accent {
+      color: var(--amber);
+    }
+    .modal-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    /* 匯出分享版彈窗清單 */
+    .export-list {
+      display: grid;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+    .export-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(36, 39, 43, 0.72);
+      border: 1px solid rgba(232, 236, 242, 0.08);
+      font-size: 13px;
+    }
+    .export-row-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .export-row-file {
+      font-size: 11px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .export-state {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .export-state.ok {
+      color: #6EE7B7;
+    }
+    .export-state.missing {
+      color: #F3CFA0;
+    }
+    .export-state.tainted {
+      color: #FCA5A5;
+    }
+
+    .export-note {
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(216, 163, 94, 0.12);
+      border: 1px solid rgba(216, 163, 94, 0.38);
+      color: #F3CFA0;
+      font-size: 12px;
+      line-height: 1.5;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .export-note.show {
+      display: block;
+    }
+
+    .quality-options {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .quality-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(36, 39, 43, 0.65);
+      border: 1px solid rgba(232, 236, 242, 0.12);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .quality-option:hover {
+      background: rgba(58, 63, 69, 0.55);
+    }
+    .quality-option.selected {
+      background: rgba(44, 111, 232, 0.18);
+      border-color: rgba(96, 165, 250, 0.65);
+    }
+    .quality-option input {
+      margin-top: 3px;
+      accent-color: var(--blue-led);
+    }
+    .quality-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .quality-desc {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .estimate-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(18, 20, 23, 0.72);
+      border: 1px solid rgba(232, 236, 242, 0.10);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+    .estimate-bar strong {
+      color: var(--blue-bright);
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .modal-actions-right {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* 說明彈窗清單 */
+    .help-list {
+      list-style: none;
+      display: grid;
+      gap: 6px;
+      margin: 8px 0 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .help-list li {
+      background: rgba(36, 39, 43, 0.7);
+      border: 1px solid rgba(232, 236, 242, 0.08);
+      padding: 7px 10px;
+      border-radius: 8px;
+      line-height: 1.5;
+    }
+    .help-list code {
+      color: var(--blue-bright);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    /* Toast 通知 */
+    #toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: rgba(18, 20, 23, 0.94);
+      border: 1px solid rgba(96, 165, 250, 0.55);
+      color: var(--text-main);
+      font-size: 13px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 70;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      max-width: calc(100vw - 24px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 720px) {
+      .scene-desc { display: none; }
+      #minimap-panel {
+        width: 192px;
+        bottom: 74px;
+      }
+      .scene-title { font-size: 15px; }
+      .tool-btn { padding: 6px 9px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 內嵌 Base64 實景圖資料插槽（獨立分享版匯出時會自動替換此區塊） -->
+  <script id="embedded-panos-data">window.__EMBEDDED_PANOS__ = {}; window.__STANDALONE_MODE__ = false;</script>
+
+  <!-- 主渲染畫布（WebGL 1）與 Canvas 2D 相容備援畫布 -->
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="fallback-2d-canvas"></canvas>
+  <div id="transition-curtain"></div>
+
+  <!-- 3D 投影熱點容器 -->
+  <div id="hotspot-layer"></div>
+
+  <!-- 校正模式十字準心與即時數值 -->
+  <div id="calib-crosshair"></div>
+  <div id="calib-hud"></div>
+
+  <!-- 不擋視線的狀態提示橫幅 -->
+  <div id="hint-banner" role="status">
+    <span id="hint-banner-text"></span>
+    <button id="hint-banner-close" type="button">知道了</button>
+  </div>
+
+  <!-- 主介面層 -->
+  <div id="ui-layer">
+    <div class="top-bar">
+      <div class="scene-card">
+        <div class="scene-card-head">
+          <span class="scene-badge" id="ui-badge">01</span>
+          <span class="scene-title" id="ui-title">酒吧大廳</span>
+          <span class="status-pill" id="ui-status">預覽示意</span>
+        </div>
+        <div class="scene-desc" id="ui-desc"></div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="tool-btn" id="btn-autorotate" type="button" title="自動緩慢環景旋轉">自動旋轉</button>
+        <button class="tool-btn active" id="btn-minimap" type="button" title="顯示／隱藏平面小地圖">小地圖</button>
+        <button class="tool-btn edit-only" id="btn-calib" type="button" title="熱點座標校正模式">校正</button>
+        <button class="tool-btn primary edit-only" id="btn-import" type="button" title="一次選取 01～07 實景圖">匯入圖片</button>
+        <button class="tool-btn share edit-only" id="btn-export" type="button" title="打包為包含圖片的單一 HTML 分享檔">匯出分享版</button>
+        <button class="tool-btn" id="btn-fullscreen" type="button" title="切換全螢幕 (F)">全螢幕</button>
+        <button class="tool-btn" id="btn-help" type="button" title="操作說明">說明</button>
+        <input id="file-input" type="file" multiple accept="image/*" style="display:none" />
+        <input id="single-file-input" type="file" accept="image/*" style="display:none" />
+      </div>
+    </div>
+
+    <!-- 互動式 SVG 平面小地圖 -->
+    <div id="minimap-panel">
+      <div class="minimap-head">
+        <strong>平面格局雷達</strong>
+        <span id="minimap-fov-label">FOV 90°</span>
+      </div>
+      <svg id="minimap-svg" viewBox="0 0 260 220" aria-label="酒吧平面小地圖">
+        <!-- 外牆 -->
+        <rect x="8" y="8" width="244" height="204" rx="8" fill="#181C21" stroke="#475569" stroke-width="2" />
+        <!-- 上方左側：加寬廚房 -->
+        <rect x="12" y="12" width="110" height="66" rx="4" fill="#1F242B" stroke="#3A3F45" stroke-width="1.2" />
+        <text x="67" y="29" text-anchor="middle" fill="#9BA5B4" font-size="9">加寬廚房</text>
+        <!-- 上方右側：員工休息室與廁所 -->
+        <rect x="128" y="12" width="60" height="44" rx="4" fill="#1F242B" stroke="#3A3F45" stroke-width="1" />
+        <text x="158" y="27" text-anchor="middle" fill="#9BA5B4" font-size="8.2">員工休息室</text>
+        <rect x="192" y="12" width="56" height="44" rx="4" fill="#1F242B" stroke="#3A3F45" stroke-width="1" />
+        <text x="220" y="27" text-anchor="middle" fill="#9BA5B4" font-size="8.5">廁所</text>
+        <!-- 上方右側：後場走廊 -->
+        <rect x="128" y="60" width="120" height="24" rx="3" fill="#202A3A" stroke="#2C6FE8" stroke-opacity="0.45" stroke-width="1" />
+        <text x="150" y="75" fill="#93C5FD" font-size="8">後場走廊</text>
+        <!-- 左側：圓桌與沙發區 -->
+        <rect x="12" y="88" width="56" height="106" rx="4" fill="#1D2127" stroke="#3A3F45" stroke-width="1" />
+        <circle cx="30" cy="112" r="5.5" fill="#2E343D" stroke="#6C7684" stroke-width="0.9" />
+        <circle cx="30" cy="138" r="5.5" fill="#2E343D" stroke="#6C7684" stroke-width="0.9" />
+        <circle cx="30" cy="164" r="5.5" fill="#2E343D" stroke="#6C7684" stroke-width="0.9" />
+        <text x="40" y="187" text-anchor="middle" fill="#9BA5B4" font-size="8.5">圓桌區</text>
+        <!-- 右側：L 型吧台 -->
+        <path d="M150 116 H244 V192 H218 V136 H150 Z" fill="#1B2E4D" stroke="#60A5FA" stroke-width="1.2" />
+        <text x="200" y="182" text-anchor="middle" fill="#BFDBFE" font-size="8.5">L 型吧台</text>
+        <!-- 下方：大廳入口 -->
+        <line x1="82" y1="210" x2="152" y2="210" stroke="#60A5FA" stroke-width="4" stroke-linecap="round" />
+        <text x="117" y="203" text-anchor="middle" fill="#9BA5B4" font-size="8">大廳入口</text>
+        <!-- 即時旋轉 FOV 視野扇形區 -->
+        <path id="minimap-cone" d="" fill="rgba(44,111,232,0.34)" stroke="rgba(96,165,250,0.88)" stroke-width="1" />
+        <!-- 動態節點容器 -->
+        <g id="minimap-nodes"></g>
+      </svg>
+    </div>
+
+    <!-- 底部場景切換列 -->
+    <div class="bottom-dock">
+      <div id="scene-dock"></div>
+    </div>
+  </div>
+
+  <!-- 全視窗拖放覆蓋層 -->
+  <div id="drop-overlay">
+    <h2>放開即可載入 360° 全景圖</h2>
+    <p>支援一次拖放 01_main_bar.jpg ～ 07_staff_room.jpg，系統會自動配對房間</p>
+  </div>
+
+  <!-- 匯出獨立分享版 HTML 彈窗 -->
+  <div id="export-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <div class="modal-card">
+      <h3 id="export-title">匯出獨立分享版 <span class="accent">HTML</span></h3>
+      <p class="modal-sub">將所有已載入的 360° 實景圖直接打包內嵌進單一 HTML 檔案。任何人拿到檔案後，<strong>離線雙擊即可直接瀏覽</strong>，不需要再傳圖片資料夾，也不會有 CORS 黑屏問題。</p>
+
+      <div class="export-list" id="export-list"></div>
+      <div class="export-note" id="export-missing-note">提醒：未匯入實景圖的房間會以「暗黑微水泥預覽示意圖」內嵌，您仍可先匯出，或先點按右側「補匯入」。</div>
+
+      <div class="quality-options" id="quality-options">
+        <label class="quality-option" data-q="lite">
+          <input type="radio" name="export-q" value="lite" />
+          <div>
+            <div class="quality-title">輕量快速（1408×704，JPEG 品質 0.78）</div>
+            <div class="quality-desc">檔案最小、LINE／Email 傳輸最快。</div>
+          </div>
+        </label>
+        <label class="quality-option selected" data-q="std">
+          <input type="radio" name="export-q" value="std" checked />
+          <div>
+            <div class="quality-title">標準清晰（2048×1024，JPEG 品質 0.84，推薦）</div>
+            <div class="quality-desc">畫質與容量最佳平衡，手機與桌機皆銳利。</div>
+          </div>
+        </label>
+        <label class="quality-option" data-q="orig">
+          <input type="radio" name="export-q" value="orig" />
+          <div>
+            <div class="quality-title">維持原始尺寸（JPEG 品質 0.90）</div>
+            <div class="quality-desc">保留最高細節，但檔案容量較大。</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="estimate-bar">
+        <span>預估打包單檔大小</span>
+        <strong id="export-estimate">計算中…</strong>
+      </div>
+
+      <div class="modal-actions">
+        <button class="tool-btn" id="btn-export-batch" type="button">批次選取圖片</button>
+        <div class="modal-actions-right">
+          <button class="tool-btn" id="btn-close-export" type="button">取消</button>
+          <button class="tool-btn share" id="btn-do-export" type="button">開始打包並下載</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作說明彈窗 -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <h3 id="help-title">操作說明與快捷鍵</h3>
+      <ul class="help-list">
+        <li><strong>滑鼠拖曳／手機滑動：</strong>360° 環視空間（含慣性阻尼）。</li>
+        <li><strong>滑鼠滾輪／雙指捏合：</strong>縮放視野範圍（HFOV 40°～110°）。</li>
+        <li><strong>點擊冷藍脈動標籤：</strong>平滑切換至相鄰空間。</li>
+        <li><strong>鍵盤 <code>1</code>～<code>7</code>：</strong>快速跳轉對應空間；<code>[</code> / <code>]</code> 切換上下一個。</li>
+        <li><strong>鍵盤 <code>方向鍵</code>：</strong>微調視角；<code>H</code> 隱藏/顯示熱點；<code>F</code> 切換全螢幕。</li>
+        <li class="edit-only"><strong>匯出分享版：</strong>點擊右上角金色「匯出分享版」，可將 7 張實圖打包進單一 HTML 檔直接傳給別人開啟。</li>
+      </ul>
+      <div class="modal-actions">
+        <span style="font-size:12px;color:var(--text-muted);" id="help-engine-status">渲染引擎：初始化中</span>
+        <button class="tool-btn primary" id="btn-close-help" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =========================================================
+       * 1. 空間定義（嚴格對齊 7 個空間、檔名與雙向連通熱點）
+       * ========================================================= */
+      const SCENES = [
+        {
+          id: "main_bar",
+          index: 1,
+          file: "01_main_bar.jpg",
+          keys: ["01", "main_bar", "main"],
+          title: "酒吧大廳",
+          desc: "主視覺空間，左側沙發圓桌區、右側 L 型吧台、後方相框牆與廚房傳菜窗。",
+          initYaw: 0, initPitch: 0, initHfov: 90,
+          mapX: 112, mapY: 146,
+          hotspots: [
+            { target: "bar_seat", label: "吧台區", yaw: 36, pitch: -4 },
+            { target: "tables", label: "圓桌區", yaw: -42, pitch: -5 },
+            { target: "hallway", label: "後場走廊", yaw: -6, pitch: -2 },
+            { target: "kitchen", label: "廚房", yaw: 14, pitch: -2 }
+          ]
+        },
+        {
+          id: "bar_seat",
+          index: 2,
+          file: "02_bar_seat.jpg",
+          keys: ["02", "bar_seat", "bar"],
+          title: "吧台區",
+          desc: "近景視角，正對 L 型吧台、拱形酒櫃背牆與吧台冰櫃。",
+          initYaw: 0, initPitch: 0, initHfov: 88,
+          mapX: 178, mapY: 148,
+          hotspots: [
+            { target: "main_bar", label: "酒吧大廳", yaw: -140, pitch: -5 },
+            { target: "tables", label: "圓桌區", yaw: 176, pitch: -5 },
+            { target: "kitchen", label: "廚房", yaw: -52, pitch: -2 },
+            { target: "hallway", label: "後場走廊", yaw: -72, pitch: -2 }
+          ]
+        },
+        {
+          id: "tables",
+          index: 3,
+          file: "03_tables.jpg",
+          keys: ["03", "tables", "table"],
+          title: "圓桌區",
+          desc: "燭光大理石圓桌與單椅座席，與對側 L 型吧台遙望。",
+          initYaw: 0, initPitch: 0, initHfov: 90,
+          mapX: 48, mapY: 138,
+          hotspots: [
+            { target: "main_bar", label: "酒吧大廳", yaw: 32, pitch: -4 },
+            { target: "bar_seat", label: "吧台區", yaw: 0, pitch: -2 },
+            { target: "hallway", label: "後場走廊", yaw: -46, pitch: -2 }
+          ]
+        },
+        {
+          id: "hallway",
+          index: 4,
+          file: "04_hallway.jpg",
+          keys: ["04", "hallway", "corridor"],
+          title: "後場走廊",
+          desc: "連結大廳與後場的廊道，左側為員工休息室，右側為廁所。",
+          initYaw: 0, initPitch: 0, initHfov: 95,
+          mapX: 186, mapY: 72,
+          hotspots: [
+            { target: "staff_room", label: "員工休息室", yaw: -28, pitch: -2 },
+            { target: "restroom", label: "廁所", yaw: 28, pitch: -2 },
+            { target: "main_bar", label: "酒吧大廳", yaw: 180, pitch: -3 }
+          ]
+        },
+        {
+          id: "kitchen",
+          index: 5,
+          file: "05_kitchen.jpg",
+          keys: ["05", "kitchen"],
+          title: "廚房",
+          desc: "加寬版暗黑微水泥商用廚房，配置傳菜窗、不鏽鋼料理台、排煙罩與雙槽水槽。",
+          initYaw: 0, initPitch: 0, initHfov: 95,
+          mapX: 67, mapY: 50,
+          hotspots: [
+            { target: "main_bar", label: "酒吧大廳", yaw: 8, pitch: -3 },
+            { target: "hallway", label: "後場走廊", yaw: 65, pitch: -3 }
+          ]
+        },
+        {
+          id: "restroom",
+          index: 6,
+          file: "06_restroom.jpg",
+          keys: ["06", "restroom", "toilet"],
+          title: "廁所",
+          desc: "懸空黑石洗手台與冷藍背光無框鏡，搭配壁掛霧面黑馬桶與踢腳藍光燈帶。",
+          initYaw: 0, initPitch: 0, initHfov: 95,
+          mapX: 220, mapY: 42,
+          hotspots: [
+            { target: "hallway", label: "後場走廊", yaw: 180, pitch: -2 }
+          ]
+        },
+        {
+          id: "staff_room",
+          index: 7,
+          file: "07_staff_room.jpg",
+          keys: ["07", "staff_room", "staff"],
+          title: "員工休息室",
+          desc: "員工置物櫃與長凳、暖光咖啡茶水吧台，以及深灰雙人沙發與圓桌。",
+          initYaw: 0, initPitch: 0, initHfov: 95,
+          mapX: 158, mapY: 42,
+          hotspots: [
+            { target: "hallway", label: "後場走廊", yaw: 180, pitch: -2 }
+          ]
+        }
+      ];
+
+      const SEARCH_DIRS = ["./", "./images/", "./panoramas/"];
+      const QUALITY_PRESETS = {
+        lite: { width: 1408, height: 704, quality: 0.78, label: "輕量快速" },
+        std:  { width: 2048, height: 1024, quality: 0.84, label: "標準清晰" },
+        orig: { width: 0, height: 0, quality: 0.90, label: "維持原始尺寸" }
+      };
+      const DEG2RAD = Math.PI / 180;
+
+      /* =========================================================
+       * 2. DOM 與狀態管理
+       * ========================================================= */
+      const isStandalone = Boolean(window.__STANDALONE_MODE__);
+      const embeddedMap = (window.__EMBEDDED_PANOS__ && typeof window.__EMBEDDED_PANOS__ === "object")
+        ? window.__EMBEDDED_PANOS__ : {};
+
+      if (isStandalone) {
+        document.body.classList.add("standalone-mode");
+      }
+
+      const glCanvas = document.getElementById("gl-canvas");
+      const fbCanvas = document.getElementById("fallback-2d-canvas");
+      const fbCtx = fbCanvas.getContext("2d");
+      const curtain = document.getElementById("transition-curtain");
+      const hotspotLayer = document.getElementById("hotspot-layer");
+      const uiBadge = document.getElementById("ui-badge");
+      const uiTitle = document.getElementById("ui-title");
+      const uiDesc = document.getElementById("ui-desc");
+      const uiStatus = document.getElementById("ui-status");
+      const sceneDock = document.getElementById("scene-dock");
+      const minimapPanel = document.getElementById("minimap-panel");
+      const minimapNodesG = document.getElementById("minimap-nodes");
+      const minimapCone = document.getElementById("minimap-cone");
+      const minimapFovLabel = document.getElementById("minimap-fov-label");
+      const calibHud = document.getElementById("calib-hud");
+      const dropOverlay = document.getElementById("drop-overlay");
+      const hintBanner = document.getElementById("hint-banner");
+      const hintBannerText = document.getElementById("hint-banner-text");
+      const fileInput = document.getElementById("file-input");
+      const singleFileInput = document.getElementById("single-file-input");
+      const exportModal = document.getElementById("export-modal");
+      const exportListEl = document.getElementById("export-list");
+      const exportMissingNote = document.getElementById("export-missing-note");
+      const exportEstimateEl = document.getElementById("export-estimate");
+      const helpModal = document.getElementById("help-modal");
+      const helpEngineStatus = document.getElementById("help-engine-status");
+      const toastEl = document.getElementById("toast");
+
+      let gl = null;
+      let glProgram = null;
+      let glUniforms = null;
+      let glTex = null;
+      let glAvailable = false;
+      let renderMode = "webgl";
+      let currentTexSource = null;
+
+      let currentScene = SCENES[0];
+      let yaw = 0, pitch = 0, hfov = 90;
+      let velYaw = 0, velPitch = 0;
+      let isDragging = false, dragMoved = false;
+      let lastPtrX = 0, lastPtrY = 0;
+      let activePointers = new Map();
+      let lastPinchDist = 0;
+      let keysDown = new Set();
+      let autoRotate = false;
+      let calibMode = false;
+      let pendingSingleSceneId = null;
+      let toastTimer = null;
+      let curtainTimer = null;
+
+      const sceneAssets = {};
+      SCENES.forEach(s => {
+        sceneAssets[s.id] = {
+          previewCanvas: null,
+          realImg: null,
+          rawFile: null,
+          objectUrl: null,
+          sourceType: "preview", // "preview" | "embedded" | "auto" | "import"
+          tainted: false
+        };
+      });
+
+      /* =========================================================
+       * 3. 提示與視窗尺寸工具
+       * ========================================================= */
+      function showToast(msg, ms = 2800) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+      }
+
+      function showHintBanner(msg) {
+        if (isStandalone) return;
+        hintBannerText.textContent = msg;
+        hintBanner.classList.add("show");
+      }
+
+      function getViewportSize(canvasEl) {
+        const w = canvasEl.clientWidth || window.innerWidth || document.documentElement.clientWidth || 1280;
+        const h = canvasEl.clientHeight || window.innerHeight || document.documentElement.clientHeight || 720;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        return {
+          pxW: Math.max(1, Math.round(w * dpr)),
+          pxH: Math.max(1, Math.round(h * dpr))
+        };
+      }
+
+      function syncCanvasSizes() {
+        const sz = getViewportSize(renderMode === "webgl" ? glCanvas : fbCanvas);
+        if (glCanvas.width !== sz.pxW || glCanvas.height !== sz.pxH) {
+          glCanvas.width = sz.pxW;
+          glCanvas.height = sz.pxH;
+        }
+        if (fbCanvas.width !== sz.pxW || fbCanvas.height !== sz.pxH) {
+          fbCanvas.width = sz.pxW;
+          fbCanvas.height = sz.pxH;
+        }
+        if (gl && renderMode === "webgl") {
+          gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+        }
+        return sz;
+      }
+
+      /* =========================================================
+       * 4. 同步繪製高質感暗黑微水泥建築感 360° 預覽圖（絕不黑屏）
+       * ========================================================= */
+      function makePreviewCanvas(scene) {
+        const W = 1024, H = 512;
+        const c = document.createElement("canvas");
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext("2d");
+
+        // 暗黑微水泥牆面與地坪漸層
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0.0, "#1A1D21");
+        bg.addColorStop(0.24, "#24272B");
+        bg.addColorStop(0.50, "#353A42");
+        bg.addColorStop(0.68, "#262A30");
+        bg.addColorStop(1.0, "#1E2228");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // 微水泥自然批土光斑
+        for (let i = 0; i < 20; i++) {
+          const px = (i * 71 + scene.index * 53) % W;
+          const py = 120 + ((i * 61) % 210);
+          const rad = 58 + (i % 4) * 26;
+          const rg = ctx.createRadialGradient(px, py, 0, px, py, rad);
+          rg.addColorStop(0, "rgba(232, 236, 242, 0.06)");
+          rg.addColorStop(1, "rgba(232, 236, 242, 0)");
+          ctx.fillStyle = rg;
+          ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+        }
+
+        // 冷藍 LED 間接燈帶
+        const led = ctx.createLinearGradient(0, 96, 0, 148);
+        led.addColorStop(0, "rgba(44, 111, 232, 0.62)");
+        led.addColorStop(0.5, "rgba(44, 111, 232, 0.22)");
+        led.addColorStop(1, "rgba(44, 111, 232, 0)");
+        ctx.fillStyle = led;
+        ctx.fillRect(0, 96, W, 52);
+        ctx.fillStyle = "#4F8EF7";
+        ctx.fillRect(0, 96, W, 4);
+
+        // 暖琥珀重點光斑
+        [128, 384, 512, 640, 896].forEach(lx => {
+          const sg = ctx.createRadialGradient(lx, 128, 4, lx, 215, 115);
+          sg.addColorStop(0, "rgba(216, 163, 94, 0.30)");
+          sg.addColorStop(1, "rgba(216, 163, 94, 0)");
+          ctx.fillStyle = sg;
+          ctx.fillRect(lx - 115, 110, 230, 210);
+          ctx.fillStyle = "#D8A35E";
+          ctx.beginPath();
+          ctx.arc(lx, 116, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 岩板地坪格線
+        ctx.strokeStyle = "rgba(232, 236, 242, 0.14)";
+        ctx.lineWidth = 1;
+        for (let y = 310; y <= H; y += 34) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+        for (let x = 0; x <= W; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 300);
+          ctx.lineTo(x + (x - W / 2) * 0.22, H);
+          ctx.stroke();
+        }
+
+        // 各房間專屬結構剪影
+        ctx.fillStyle = "rgba(18, 20, 23, 0.62)";
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.42)";
+        ctx.lineWidth = 2;
+
+        if (scene.id === "main_bar" || scene.id === "bar_seat") {
+          ctx.fillRect(540, 270, 320, 120);
+          ctx.fillStyle = "rgba(44, 111, 232, 0.72)";
+          ctx.fillRect(540, 272, 320, 5);
+          ctx.strokeRect(610, 155, 180, 95);
+          ctx.fillStyle = "rgba(18, 20, 23, 0.75)";
+          ctx.fillRect(465, 185, 65, 145);
+          ctx.strokeRect(465, 185, 65, 145);
+          ctx.fillRect(140, 290, 240, 70);
+        } else if (scene.id === "tables") {
+          [240, 512, 780].forEach(tx => {
+            ctx.beginPath();
+            ctx.ellipse(tx, 338, 62, 18, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(tx, 328, 7, 0, Math.PI * 2);
+            ctx.fillStyle = "#D8A35E";
+            ctx.fill();
+            ctx.fillStyle = "rgba(18, 20, 23, 0.62)";
+          });
+        } else if (scene.id === "hallway") {
+          ctx.fillRect(340, 175, 110, 175);
+          ctx.strokeRect(340, 175, 110, 175);
+          ctx.fillRect(574, 175, 110, 175);
+          ctx.strokeRect(574, 175, 110, 175);
+          ctx.fillStyle = "#E8ECF2";
+          ctx.font = "bold 17px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("員工休息室", 395, 255);
+          ctx.fillText("廁所", 629, 255);
+        } else if (scene.id === "kitchen") {
+          ctx.fillRect(390, 175, 240, 125);
+          ctx.strokeRect(390, 175, 240, 125);
+          ctx.fillRect(100, 260, 220, 110);
+          ctx.fillRect(700, 260, 220, 110);
+        } else if (scene.id === "restroom") {
+          ctx.fillStyle = "rgba(44, 111, 232, 0.25)";
+          ctx.fillRect(435, 155, 154, 130);
+          ctx.strokeRect(435, 155, 154, 130);
+          ctx.fillStyle = "rgba(18, 20, 23, 0.72)";
+          ctx.fillRect(400, 300, 224, 52);
+        } else if (scene.id === "staff_room") {
+          for (let i = 0; i < 6; i++) {
+            ctx.fillRect(330 + i * 60, 175, 54, 165);
+            ctx.strokeRect(330 + i * 60, 175, 54, 165);
+          }
+        }
+
+        // 水平線與方位標籤
+        ctx.strokeStyle = "rgba(232, 236, 242, 0.30)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(0, 256);
+        ctx.lineTo(W, 256);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#CBD5E1";
+        ctx.font = "13px monospace";
+        ctx.textAlign = "center";
+        [[0, "-180°"], [256, "-90°"], [512, "0° 正前方"], [768, "+90°"], [1020, "+180°"]].forEach(([x, lbl]) => {
+          ctx.fillText(lbl, x, 248);
+        });
+
+        // 房間標題牌
+        ctx.fillStyle = "rgba(18, 20, 23, 0.68)";
+        ctx.fillRect(280, 176, 464, 90);
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.55)";
+        ctx.strokeRect(280, 176, 464, 90);
+        ctx.fillStyle = "#E8ECF2";
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillText(`0${scene.index} ${scene.title}`, 512, 216);
+        ctx.fillStyle = "#93C5FD";
+        ctx.font = "14px sans-serif";
+        ctx.fillText("預覽示意圖 — 點擊「匯入圖片」即可載入真實全景圖", 512, 246);
+
+        return c;
+      }
+
+      /* =========================================================
+       * 5. WebGL 1 初始化（CLAMP_TO_EDGE + fract(u) 防 NPOT 黑屏）
+       * ========================================================= */
+      function initWebGL() {
+        try {
+          gl = glCanvas.getContext("webgl", { antialias: true, alpha: false })
+            || glCanvas.getContext("experimental-webgl");
+          if (!gl) throw new Error("瀏覽器未提供 WebGL 1");
+
+          const vsSrc = `
+            attribute vec2 a_pos;
+            varying vec2 v_ndc;
+            void main() {
+              v_ndc = a_pos;
+              gl_Position = vec4(a_pos, 0.0, 1.0);
+            }
+          `;
+          const fsSrc = `
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec2 v_ndc;
+            uniform sampler2D u_tex;
+            uniform float u_aspect;
+            uniform float u_hfov;
+            uniform float u_yaw;
+            uniform float u_pitch;
+            void main() {
+              float tanHalfX = tan(u_hfov * 0.5);
+              float tanHalfY = tanHalfX / max(u_aspect, 0.001);
+              vec3 ray = normalize(vec3(v_ndc.x * tanHalfX, v_ndc.y * tanHalfY, 1.0));
+              float cp = cos(u_pitch), sp = sin(u_pitch);
+              vec3 r1 = vec3(ray.x, ray.y * cp + ray.z * sp, -ray.y * sp + ray.z * cp);
+              float cy = cos(u_yaw), sy = sin(u_yaw);
+              vec3 dir = vec3(r1.x * cy + r1.z * sy, r1.y, -r1.x * sy + r1.z * cy);
+              float u = 0.5 + atan(dir.x, dir.z) / 6.28318530718;
+              float v = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265359;
+              gl_FragColor = vec4(texture2D(u_tex, vec2(fract(u), clamp(v, 0.001, 0.999))).rgb, 1.0);
+            }
+          `;
+
+          const compile = (type, src) => {
+            const sh = gl.createShader(type);
+            gl.shaderSource(sh, src);
+            gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+              const info = gl.getShaderInfoLog(sh) || "著色器編譯失敗";
+              gl.deleteShader(sh);
+              throw new Error(info);
+            }
+            return sh;
+          };
+
+          glProgram = gl.createProgram();
+          gl.attachShader(glProgram, compile(gl.VERTEX_SHADER, vsSrc));
+          gl.attachShader(glProgram, compile(gl.FRAGMENT_SHADER, fsSrc));
+          gl.linkProgram(glProgram);
+          if (!gl.getProgramParameter(glProgram, gl.LINK_STATUS)) {
+            throw new Error(gl.getProgramInfoLog(glProgram) || "著色器連結失敗");
+          }
+          gl.useProgram(glProgram);
+
+          const buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+          const aPos = gl.getAttribLocation(glProgram, "a_pos");
+          gl.enableVertexAttribArray(aPos);
+          gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+          glUniforms = {
+            tex: gl.getUniformLocation(glProgram, "u_tex"),
+            aspect: gl.getUniformLocation(glProgram, "u_aspect"),
+            hfov: gl.getUniformLocation(glProgram, "u_hfov"),
+            yaw: gl.getUniformLocation(glProgram, "u_yaw"),
+            pitch: gl.getUniformLocation(glProgram, "u_pitch")
+          };
+
+          glTex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, glTex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+          glCanvas.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            switchTo2D("WebGL 內容遺失，已自動切換為 Canvas 2D 相容模式。");
+          });
+
+          glAvailable = true;
+          renderMode = "webgl";
+          glCanvas.style.display = "block";
+          fbCanvas.style.display = "none";
+          return true;
+        } catch (err) {
+          glAvailable = false;
+          switchTo2D("目前環境無法啟用 WebGL（已自動切換為 Canvas 2D 相容模式）。");
+          return false;
+        }
+      }
+
+      function switchTo2D(msg) {
+        renderMode = "2d";
+        glCanvas.style.display = "none";
+        fbCanvas.style.display = "block";
+        syncCanvasSizes();
+        if (msg) showHintBanner(msg);
+        updateStatusBadge();
+      }
+
+      function switchToWebGL() {
+        if (!glAvailable || !gl) return;
+        renderMode = "webgl";
+        glCanvas.style.display = "block";
+        fbCanvas.style.display = "none";
+        syncCanvasSizes();
+        uploadCurrentSceneTexture();
+        updateStatusBadge();
+      }
+
+      function uploadCurrentSceneTexture() {
+        const asset = sceneAssets[currentScene.id];
+        const source = asset.realImg || asset.previewCanvas;
+        currentTexSource = source;
+        if (renderMode !== "webgl" || !gl || !glTex || !source) return;
+        try {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glTex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        } catch (err) {
+          asset.tainted = true;
+          switchTo2D("偵測到本機 file:// 安全性限制，已切換至 2D 相容模式。請點選「匯入圖片」即可啟用完整 WebGL 360° 視角。");
+        }
+      }
+
+      /* =========================================================
+       * 6. 渲染迴圈與 3D 互逆熱點投影
+       * ========================================================= */
+      function drawFrame() {
+        const sz = syncCanvasSizes();
+        const aspect = sz.pxW / Math.max(1, sz.pxH);
+        const yRad = yaw * DEG2RAD;
+        const pRad = pitch * DEG2RAD;
+        const hRad = hfov * DEG2RAD;
+
+        if (renderMode === "webgl" && gl && glProgram) {
+          gl.useProgram(glProgram);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glTex);
+          gl.uniform1i(glUniforms.tex, 0);
+          gl.uniform1f(glUniforms.aspect, aspect);
+          gl.uniform1f(glUniforms.hfov, hRad);
+          gl.uniform1f(glUniforms.yaw, yRad);
+          gl.uniform1f(glUniforms.pitch, pRad);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        } else {
+          drawFallback2D(sz.pxW, sz.pxH);
+        }
+
+        updateHotspots(aspect, hRad, yRad, pRad);
+        updateMinimapCone();
+
+        if (calibMode) {
+          const ny = (((yaw + 180) % 360 + 360) % 360 - 180).toFixed(1);
+          calibHud.innerHTML =
+            `模式：${renderMode === "webgl" ? "WebGL 360° 球面" : "Canvas 2D 相容模式"}<br>` +
+            `Yaw 偏航：<strong>${ny}°</strong>　Pitch 俯仰：<strong>${pitch.toFixed(1)}°</strong>　HFOV：<strong>${hfov.toFixed(0)}°</strong><br>` +
+            `點擊畫面任一處即可複製熱點 JSON`;
+        }
+      }
+
+      function drawFallback2D(W, H) {
+        fbCtx.fillStyle = "#121417";
+        fbCtx.fillRect(0, 0, W, H);
+        const src = currentTexSource || sceneAssets[currentScene.id].previewCanvas;
+        if (!src) return;
+        const imgW = src.naturalWidth || src.width || 1024;
+        const imgH = src.naturalHeight || src.height || 512;
+        const fracW = Math.max(0.14, Math.min(1.0, hfov / 360));
+        const drawW = W / fracW;
+        const scaleY = Math.max(H / imgH, drawW / imgW);
+        const drawH = imgH * scaleY;
+
+        const normYaw = ((yaw % 360) + 360) % 360;
+        const uCenter = (0.5 + normYaw / 360) % 1.0;
+        let offsetX = W * 0.5 - uCenter * drawW;
+        while (offsetX > 0) offsetX -= drawW;
+        const maxShiftY = Math.max(0, (drawH - H) * 0.5);
+        const offsetY = (H - drawH) * 0.5 + (pitch / 75) * maxShiftY;
+
+        for (let x = offsetX; x < W; x += drawW) {
+          fbCtx.drawImage(src, x, offsetY, drawW + 1, drawH);
+        }
+      }
+
+      let hotspotEls = [];
+      function buildHotspots(scene) {
+        hotspotLayer.innerHTML = "";
+        hotspotEls = (scene.hotspots || []).map(h => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "hotspot-btn";
+          btn.setAttribute("aria-label", `前往${h.label}`);
+          btn.innerHTML = `<span class="hotspot-dot"></span><span>${h.label}</span>`;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            goToScene(h.target);
+          });
+          hotspotLayer.appendChild(btn);
+          return { el: btn, data: h };
+        });
+      }
+
+      function updateHotspots(aspect, hRad, yRad, pRad) {
+        const tanHalfX = Math.tan(hRad * 0.5);
+        const tanHalfY = tanHalfX / Math.max(aspect, 0.001);
+        const cy = Math.cos(yRad), sy = Math.sin(yRad);
+        const cp = Math.cos(pRad), sp = Math.sin(pRad);
+
+        for (let i = 0; i < hotspotEls.length; i++) {
+          const { el, data } = hotspotEls[i];
+          const hy = data.yaw * DEG2RAD;
+          const hp = data.pitch * DEG2RAD;
+          const dx = Math.sin(hy) * Math.cos(hp);
+          const dy = Math.sin(hp);
+          const dz = Math.cos(hy) * Math.cos(hp);
+
+          const r1x = dx * cy - dz * sy;
+          const r1y = dy;
+          const r1z = dx * sy + dz * cy;
+          const rx = r1x;
+          const ry = r1y * cp - r1z * sp;
+          const rz = r1y * sp + r1z * cp;
+
+          if (rz > 0.05) {
+            const leftPct = ((rx / rz) / tanHalfX * 0.5 + 0.5) * 100;
+            const topPct = (0.5 - (ry / rz) / tanHalfY * 0.5) * 100;
+            if (leftPct > -15 && leftPct < 115 && topPct > -15 && topPct < 115) {
+              el.style.display = "inline-flex";
+              el.style.left = `${leftPct.toFixed(2)}%`;
+              el.style.top = `${topPct.toFixed(2)}%`;
+              continue;
+            }
+          }
+          el.style.display = "none";
+        }
+      }
+
+      /* =========================================================
+       * 7. 場景切換、小地圖與底部切換列
+       * ========================================================= */
+      function goToScene(id) {
+        const next = SCENES.find(s => s.id === id);
+        if (!next || next.id === currentScene.id) return;
+        if (curtainTimer) clearTimeout(curtainTimer);
+        curtain.style.opacity = "0.6";
+        curtainTimer = setTimeout(() => {
+          currentScene = next;
+          yaw = next.initYaw;
+          pitch = next.initPitch;
+          hfov = next.initHfov;
+          velYaw = 0;
+          velPitch = 0;
+          uploadCurrentSceneTexture();
+          buildHotspots(next);
+          updateUI();
+          requestAnimationFrame(() => { curtain.style.opacity = "0"; });
+        }, 120);
+      }
+
+      function updateStatusBadge() {
+        const realCount = SCENES.filter(s => Boolean(sceneAssets[s.id].realImg)).length;
+        uiStatus.className = "status-pill";
+        if (isStandalone) {
+          uiStatus.textContent = "360° 實景導覽";
+          uiStatus.classList.add("live");
+        } else if (renderMode === "2d") {
+          uiStatus.textContent = realCount > 0 ? `2D 相容 · ${realCount}/7` : "2D 相容模式";
+          uiStatus.classList.add("amber");
+        } else if (realCount > 0) {
+          uiStatus.textContent = `已載入 ${realCount}/7`;
+          uiStatus.classList.add("live");
+        } else {
+          uiStatus.textContent = "預覽示意";
+        }
+        helpEngineStatus.textContent = `渲染引擎：${renderMode === "webgl" ? "WebGL 1 球面投影" : "Canvas 2D 相容備援"}`;
+      }
+
+      function updateUI() {
+        uiBadge.textContent = `0${currentScene.index}`;
+        uiTitle.textContent = currentScene.title;
+        uiDesc.textContent = currentScene.desc;
+        updateStatusBadge();
+
+        sceneDock.querySelectorAll(".dock-btn").forEach(btn => {
+          const sid = btn.dataset.id;
+          btn.classList.toggle("active", sid === currentScene.id);
+          btn.classList.toggle("loaded", Boolean(sceneAssets[sid].realImg));
+        });
+        minimapNodesG.querySelectorAll(".map-node").forEach(g => {
+          g.classList.toggle("active", g.dataset.id === currentScene.id);
+        });
+      }
+
+      function initDockAndMinimap() {
+        sceneDock.innerHTML = "";
+        minimapNodesG.innerHTML = "";
+        const SVG_NS = "http://www.w3.org/2000/svg";
+
+        SCENES.forEach(s => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "dock-btn";
+          btn.dataset.id = s.id;
+          btn.innerHTML = `<span class="dock-dot"></span><span>${s.index} ${s.title}</span>`;
+          btn.addEventListener("click", () => goToScene(s.id));
+          sceneDock.appendChild(btn);
+
+          const g = document.createElementNS(SVG_NS, "g");
+          g.setAttribute("class", "map-node");
+          g.dataset.id = s.id;
+          const circle = document.createElementNS(SVG_NS, "circle");
+          circle.setAttribute("class", "node-bg");
+          circle.setAttribute("cx", s.mapX);
+          circle.setAttribute("cy", s.mapY);
+          circle.setAttribute("r", "9.5");
+          const txt = document.createElementNS(SVG_NS, "text");
+          txt.setAttribute("x", s.mapX);
+          txt.setAttribute("y", s.mapY + 3.2);
+          txt.setAttribute("text-anchor", "middle");
+          txt.setAttribute("fill", "#E8ECF2");
+          txt.setAttribute("font-size", "9");
+          txt.setAttribute("font-weight", "bold");
+          txt.textContent = String(s.index);
+          const ttl = document.createElementNS(SVG_NS, "title");
+          ttl.textContent = s.title;
+          g.appendChild(ttl);
+          g.appendChild(circle);
+          g.appendChild(txt);
+          g.addEventListener("click", () => goToScene(s.id));
+          minimapNodesG.appendChild(g);
+        });
+      }
+
+      function updateMinimapCone() {
+        const cx = currentScene.mapX, cy = currentScene.mapY, r = 34;
+        const a1 = (yaw - hfov * 0.5 - 90) * DEG2RAD;
+        const a2 = (yaw + hfov * 0.5 - 90) * DEG2RAD;
+        const x1 = cx + Math.cos(a1) * r, y1 = cy + Math.sin(a1) * r;
+        const x2 = cx + Math.cos(a2) * r, y2 = cy + Math.sin(a2) * r;
+        minimapCone.setAttribute("d", `M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`);
+        minimapFovLabel.textContent = `FOV ${Math.round(hfov)}°`;
+      }
+
+      /* =========================================================
+       * 8. 三階段自動載入順序：內嵌 Base64 → 相對路徑 → 建築預覽
+       * ========================================================= */
+      function loadSceneAssets() {
+        SCENES.forEach(s => {
+          const asset = sceneAssets[s.id];
+          asset.previewCanvas = makePreviewCanvas(s);
+
+          // 1) 優先讀取內嵌 Base64 資料插槽
+          const embeddedDataUrl = embeddedMap[s.file];
+          if (embeddedDataUrl && typeof embeddedDataUrl === "string" && embeddedDataUrl.startsWith("data:image/")) {
+            const img = new Image();
+            img.onload = () => {
+              asset.realImg = img;
+              asset.sourceType = "embedded";
+              asset.tainted = false;
+              if (s.id === currentScene.id) uploadCurrentSceneTexture();
+              updateUI();
+            };
+            img.src = embeddedDataUrl;
+            return;
+          }
+
+          // 2) 若無內嵌資料，依序嘗試 ./、./images/、./panoramas/
+          let dirIdx = 0;
+          const tryNext = () => {
+            if (dirIdx >= SEARCH_DIRS.length) return;
+            const url = SEARCH_DIRS[dirIdx++] + s.file;
+            const img = new Image();
+            img.onload = () => {
+              if (asset.sourceType === "import" || asset.sourceType === "embedded") return;
+              asset.realImg = img;
+              asset.sourceType = "auto";
+              if (s.id === currentScene.id) uploadCurrentSceneTexture();
+              updateUI();
+            };
+            img.onerror = () => tryNext();
+            img.src = url;
+          };
+          tryNext();
+        });
+
+        // 延遲檢查：若非獨立模式且尚未載入任何實圖，顯示不擋視線的溫柔提示
+        if (!isStandalone) {
+          setTimeout(() => {
+            const anyReal = SCENES.some(s => Boolean(sceneAssets[s.id].realImg));
+            if (!anyReal) {
+              showHintBanner("目前顯示預覽示意圖。請點擊「匯入圖片」或拖放 7 張 JPG 進視窗；完成後可按「匯出分享版」打包成免傳圖的單一檔案！");
+            }
+          }, 900);
+        }
+      }
+
+      /* 匯入多檔或單檔 */
+      function assignFileToScene(file, sceneId) {
+        const asset = sceneAssets[sceneId];
+        if (!asset) return;
+        if (asset.objectUrl) URL.revokeObjectURL(asset.objectUrl);
+        const url = URL.createObjectURL(file);
+        asset.objectUrl = url;
+        asset.rawFile = file;
+        const img = new Image();
+        img.onload = () => {
+          asset.realImg = img;
+          asset.sourceType = "import";
+          asset.tainted = false;
+          if (sceneId === currentScene.id) {
+            if (glAvailable) switchToWebGL();
+            else uploadCurrentSceneTexture();
+          }
+          updateUI();
+          if (exportModal.classList.contains("open")) renderExportModal();
+        };
+        img.src = url;
+      }
+
+      function handleImportedFiles(fileList) {
+        const files = Array.from(fileList || []).filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(f.name));
+        if (!files.length) {
+          showToast("未偵測到有效的圖片檔案。");
+          return;
+        }
+        const matched = new Map();
+        const unmatched = [];
+        files.forEach(file => {
+          const lower = file.name.toLowerCase();
+          const hit = SCENES.find(s => !matched.has(s.id) && s.keys.some(k => lower.includes(k)));
+          if (hit) matched.set(hit.id, file);
+          else unmatched.push(file);
+        });
+        SCENES.forEach(s => {
+          if (!matched.has(s.id) && unmatched.length) matched.set(s.id, unmatched.shift());
+        });
+        matched.forEach((file, sid) => assignFileToScene(file, sid));
+        hintBanner.classList.remove("show");
+        showToast(`已成功載入 ${matched.size} 張 360° 全景圖！`);
+      }
+
+      /* =========================================================
+       * 9. 「匯出分享版」一鍵打包單一 HTML 檔
+       * ========================================================= */
+      function getSelectedQualityPreset() {
+        const checked = document.querySelector('input[name="export-q"]:checked');
+        return QUALITY_PRESETS[(checked && checked.value) || "std"];
+      }
+
+      function updateExportEstimate() {
+        const preset = getSelectedQualityPreset();
+        // 依實測經驗估算每張 JPEG Base64 大小
+        const perImgMB = preset.width === 1408 ? 0.24 : (preset.width === 2048 ? 0.48 : 0.95);
+        const realCount = SCENES.filter(s => Boolean(sceneAssets[s.id].realImg)).length;
+        const previewCount = SCENES.length - realCount;
+        const totalMB = (realCount * perImgMB + previewCount * 0.09 + 0.06).toFixed(1);
+        exportEstimateEl.textContent = `約 ${totalMB} MB（${realCount} 張實景圖 + ${previewCount} 張示意圖）`;
+      }
+
+      function renderExportModal() {
+        exportListEl.innerHTML = "";
+        let missingCount = 0;
+
+        SCENES.forEach(s => {
+          const asset = sceneAssets[s.id];
+          const row = document.createElement("div");
+          row.className = "export-row";
+          const info = document.createElement("div");
+          info.className = "export-row-info";
+          info.innerHTML = `<span><strong>0${s.index} ${s.title}</strong></span><span class="export-row-file">${s.file}</span>`;
+
+          const right = document.createElement("div");
+          right.style.display = "flex";
+          right.style.alignItems = "center";
+          right.style.gap = "8px";
+
+          const st = document.createElement("span");
+          if (asset.realImg && !asset.tainted) {
+            st.className = "export-state ok";
+            st.textContent = "已載入";
+          } else if (asset.tainted) {
+            st.className = "export-state tainted";
+            st.textContent = "需重新匯入";
+            missingCount++;
+          } else {
+            st.className = "export-state missing";
+            st.textContent = "尚未載入";
+            missingCount++;
+          }
+          right.appendChild(st);
+
+          const pickBtn = document.createElement("button");
+          pickBtn.type = "button";
+          pickBtn.className = "tool-btn";
+          pickBtn.style.padding = "4px 8px";
+          pickBtn.style.fontSize = "11.5px";
+          pickBtn.textContent = asset.realImg ? "更換" : "補匯入";
+          pickBtn.addEventListener("click", () => {
+            pendingSingleSceneId = s.id;
+            singleFileInput.click();
+          });
+          right.appendChild(pickBtn);
+
+          row.appendChild(info);
+          row.appendChild(right);
+          exportListEl.appendChild(row);
+        });
+
+        exportMissingNote.classList.toggle("show", missingCount > 0);
+        updateExportEstimate();
+      }
+
+      function encodeSourceToJpegBase64(source, preset) {
+        const srcW = source.naturalWidth || source.width || 1024;
+        const srcH = source.naturalHeight || source.height || 512;
+        const targetW = preset.width > 0 ? Math.min(srcW, preset.width) : srcW;
+        const targetH = preset.height > 0 ? Math.round(targetW * (srcH / srcW)) : srcH;
+
+        const off = document.createElement("canvas");
+        off.width = targetW;
+        off.height = targetH;
+        const ctx = off.getContext("2d");
+        ctx.drawImage(source, 0, 0, targetW, targetH);
+        return off.toDataURL("image/jpeg", preset.quality);
+      }
+
+      async function doExportStandalone() {
+        const btn = document.getElementById("btn-do-export");
+        const oldText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "打包中，請稍候…";
+
+        try {
+          const preset = getSelectedQualityPreset();
+          const base64Map = {};
+          const taintedNames = [];
+
+          for (const s of SCENES) {
+            const asset = sceneAssets[s.id];
+            const source = asset.realImg || asset.previewCanvas;
+            try {
+              base64Map[s.file] = encodeSourceToJpegBase64(source, preset);
+            } catch (err) {
+              taintedNames.push(`0${s.index} ${s.title}`);
+              base64Map[s.file] = encodeSourceToJpegBase64(asset.previewCanvas, preset);
+            }
+          }
+
+          // 克隆目前文件並徹底清理動態 DOM 狀態
+          const clone = document.documentElement.cloneNode(true);
+          const clearInner = (sel) => {
+            const el = clone.querySelector(sel);
+            if (el) el.innerHTML = "";
+          };
+          clearInner("#hotspot-layer");
+          clearInner("#scene-dock");
+          clearInner("#minimap-nodes");
+
+          const body = clone.querySelector("body");
+          if (body) {
+            body.classList.remove("calib-mode", "hotspots-hidden");
+            body.classList.add("standalone-mode");
+          }
+          clone.querySelectorAll(".modal-backdrop.open, .show").forEach(el => {
+            el.classList.remove("open", "show");
+          });
+          const cone = clone.querySelector("#minimap-cone");
+          if (cone) cone.setAttribute("d", "");
+
+          // 寫入內嵌 Base64 資料插槽與獨立分享模式旗標
+          const dataScript = clone.querySelector("#embedded-panos-data");
+          if (dataScript) {
+            const safeJson = JSON.stringify(base64Map, null, 0).replace(/<\//g, "<\\/");
+            dataScript.textContent = `window.__EMBEDDED_PANOS__ = ${safeJson}; window.__STANDALONE_MODE__ = true;`;
+          }
+
+          const htmlOutput = "<!DOCTYPE html>\n" + clone.outerHTML;
+          const blob = new Blob([htmlOutput], { type: "text/html;charset=utf-8" });
+          const sizeMB = (blob.size / (1024 * 1024)).toFixed(2);
+          const dlUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = dlUrl;
+          a.download = "暗黑微水泥酒吧_360導覽分享版.html";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+
+          exportModal.classList.remove("open");
+          if (taintedNames.length) {
+            showToast(`已下載（${sizeMB} MB）；部分圖片受安全性限制改用示意圖：${taintedNames.join("、")}`, 5000);
+          } else {
+            showToast(`打包成功（${sizeMB} MB）！此檔案可離線雙擊直接開啟，圖片已全部內嵌。`, 4500);
+          }
+        } catch (err) {
+          showToast("打包失敗：" + (err.message || "請重試"));
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldText;
+        }
+      }
+
+      /* =========================================================
+       * 10. 互動事件與主迴圈
+       * ========================================================= */
+      function bindEvents() {
+        [glCanvas, fbCanvas].forEach(cv => {
+          cv.addEventListener("pointerdown", (e) => {
+            cv.setPointerCapture(e.pointerId);
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (activePointers.size === 1) {
+              isDragging = true;
+              dragMoved = false;
+              lastPtrX = e.clientX;
+              lastPtrY = e.clientY;
+              velYaw = 0;
+              velPitch = 0;
+            } else if (activePointers.size === 2) {
+              const pts = Array.from(activePointers.values());
+              lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            }
+          });
+          cv.addEventListener("pointermove", (e) => {
+            if (!activePointers.has(e.pointerId)) return;
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (activePointers.size === 2) {
+              const pts = Array.from(activePointers.values());
+              const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+              if (lastPinchDist > 0) {
+                hfov = Math.max(40, Math.min(110, hfov - (d - lastPinchDist) * 0.16));
+              }
+              lastPinchDist = d;
+              return;
+            }
+            if (!isDragging) return;
+            const dx = e.clientX - lastPtrX;
+            const dy = e.clientY - lastPtrY;
+            if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+            lastPtrX = e.clientX;
+            lastPtrY = e.clientY;
+            const sens = (hfov / Math.max(320, window.innerWidth)) * 0.95;
+            yaw -= dx * sens;
+            pitch = Math.max(-80, Math.min(80, pitch + dy * sens));
+            velYaw = -dx * sens * 0.45;
+            velPitch = dy * sens * 0.45;
+          });
+          const endPtr = (e) => {
+            activePointers.delete(e.pointerId);
+            if (activePointers.size < 2) lastPinchDist = 0;
+            if (activePointers.size === 0) {
+              if (isDragging && !dragMoved && calibMode) copyCalibJSON();
+              isDragging = false;
+            }
+          };
+          cv.addEventListener("pointerup", endPtr);
+          cv.addEventListener("pointercancel", endPtr);
+          cv.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            hfov = Math.max(40, Math.min(110, hfov + e.deltaY * 0.05));
+          }, { passive: false });
+        });
+
+        window.addEventListener("keydown", (e) => {
+          if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+          keysDown.add(e.key);
+          if (e.key >= "1" && e.key <= "7") {
+            const target = SCENES[Number(e.key) - 1];
+            if (target) goToScene(target.id);
+          } else if (e.key === "[") {
+            const idx = (currentScene.index - 2 + SCENES.length) % SCENES.length;
+            goToScene(SCENES[idx].id);
+          } else if (e.key === "]") {
+            const idx = currentScene.index % SCENES.length;
+            goToScene(SCENES[idx].id);
+          } else if (e.key.toLowerCase() === "h") {
+            document.body.classList.toggle("hotspots-hidden");
+          } else if (e.key.toLowerCase() === "f") {
+            toggleFullscreen();
+          } else if (e.key === "Escape") {
+            exportModal.classList.remove("open");
+            helpModal.classList.remove("open");
+          }
+        });
+        window.addEventListener("keyup", (e) => keysDown.delete(e.key));
+
+        // 工具列事件
+        document.getElementById("btn-autorotate").addEventListener("click", (e) => {
+          autoRotate = !autoRotate;
+          e.currentTarget.classList.toggle("active", autoRotate);
+          showToast(autoRotate ? "已開啟自動環景旋轉" : "已關閉自動環景旋轉");
+        });
+        document.getElementById("btn-minimap").addEventListener("click", (e) => {
+          const hidden = minimapPanel.classList.toggle("hidden");
+          e.currentTarget.classList.toggle("active", !hidden);
+        });
+        document.getElementById("btn-calib").addEventListener("click", (e) => {
+          calibMode = !calibMode;
+          document.body.classList.toggle("calib-mode", calibMode);
+          e.currentTarget.classList.toggle("active", calibMode);
+          showToast(calibMode ? "已開啟熱點校正模式，點擊畫面即可複製座標 JSON" : "已關閉熱點校正模式");
+        });
+        document.getElementById("btn-import").addEventListener("click", () => fileInput.click());
+        document.getElementById("btn-export").addEventListener("click", () => {
+          renderExportModal();
+          exportModal.classList.add("open");
+        });
+        document.getElementById("btn-export-batch").addEventListener("click", () => fileInput.click());
+        document.getElementById("btn-close-export").addEventListener("click", () => exportModal.classList.remove("open"));
+        document.getElementById("btn-do-export").addEventListener("click", doExportStandalone);
+        document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
+        document.getElementById("btn-help").addEventListener("click", () => helpModal.classList.add("open"));
+        document.getElementById("btn-close-help").addEventListener("click", () => helpModal.classList.remove("open"));
+        document.getElementById("hint-banner-close").addEventListener("click", () => hintBanner.classList.remove("show"));
+
+        document.querySelectorAll(".quality-option").forEach(lbl => {
+          lbl.addEventListener("click", () => {
+            document.querySelectorAll(".quality-option").forEach(x => x.classList.remove("selected"));
+            lbl.classList.add("selected");
+            updateExportEstimate();
+          });
+        });
+
+        fileInput.addEventListener("change", (e) => {
+          handleImportedFiles(e.target.files);
+          e.target.value = "";
+        });
+        singleFileInput.addEventListener("change", (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f && pendingSingleSceneId) {
+            assignFileToScene(f, pendingSingleSceneId);
+            showToast("已更新此空間的實景圖！");
+          }
+          pendingSingleSceneId = null;
+          e.target.value = "";
+        });
+
+        // 全視窗拖放
+        let dragDepth = 0;
+        window.addEventListener("dragenter", (e) => {
+          if (isStandalone) return;
+          e.preventDefault();
+          dragDepth++;
+          dropOverlay.classList.add("show");
+        });
+        window.addEventListener("dragover", (e) => e.preventDefault());
+        window.addEventListener("dragleave", (e) => {
+          e.preventDefault();
+          dragDepth--;
+          if (dragDepth <= 0) {
+            dragDepth = 0;
+            dropOverlay.classList.remove("show");
+          }
+        });
+        window.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dragDepth = 0;
+          dropOverlay.classList.remove("show");
+          if (!isStandalone) handleImportedFiles(e.dataTransfer.files);
+        });
+
+        window.addEventListener("resize", syncCanvasSizes);
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      function copyCalibJSON() {
+        const ny = Number((((yaw + 180) % 360 + 360) % 360 - 180).toFixed(1));
+        const json = `{ "target": "main_bar", "label": "新熱點", "yaw": ${ny}, "pitch": ${Number(pitch.toFixed(1))} }`;
+        const ta = document.createElement("textarea");
+        ta.value = json;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast(`已複製：${json}`);
+        } catch {
+          showToast(json);
+        }
+        document.body.removeChild(ta);
+      }
+
+      function loop() {
+        if (keysDown.has("ArrowLeft")) velYaw -= 0.35;
+        if (keysDown.has("ArrowRight")) velYaw += 0.35;
+        if (keysDown.has("ArrowUp")) velPitch += 0.25;
+        if (keysDown.has("ArrowDown")) velPitch -= 0.25;
+
+        if (!isDragging) {
+          if (autoRotate && !calibMode) yaw += 0.08;
+          yaw += velYaw;
+          pitch = Math.max(-80, Math.min(80, pitch + velPitch));
+          velYaw *= 0.90;
+          velPitch *= 0.90;
+          if (Math.abs(velYaw) < 0.002) velYaw = 0;
+          if (Math.abs(velPitch) < 0.002) velPitch = 0;
+        }
+        drawFrame();
+        requestAnimationFrame(loop);
+      }
+
+      function init() {
+        loadSceneAssets();
+        initDockAndMinimap();
+        initWebGL();
+        syncCanvasSizes();
+        uploadCurrentSceneTexture();
+        buildHotspots(currentScene);
+        updateUI();
+        bindEvents();
+        drawFrame();
+        requestAnimationFrame(loop);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
